@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Painel de Inscrições - Instituto Meninos do Pôr do Sol</title>
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f2f5; color: #333; }
+.header {
+    background: linear-gradient(135deg, #1a237e, #ff6f00);
+    color: white; padding: 20px 30px; text-align: center;
+}
+.header h1 { font-size: 1.6em; margin-bottom: 4px; }
+.header p { font-size: 0.95em; opacity: 0.9; }
+.kpi-bar {
+    display: flex; justify-content: center; gap: 20px; padding: 15px 30px;
+    background: #fff; border-bottom: 2px solid #e0e0e0; flex-wrap: wrap;
+}
+.kpi { text-align: center; min-width: 140px; }
+.kpi .val { font-size: 1.8em; font-weight: 700; color: #1a237e; }
+.kpi .lbl { font-size: 0.8em; color: #666; }
+.filters-section {
+    background: #fff; padding: 16px 30px; border-bottom: 1px solid #e0e0e0;
+}
+.filters-section h3 { font-size: 1em; color: #555; margin-bottom: 10px; }
+.filters-row {
+    display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start;
+}
+.filter-group { flex: 1; min-width: 160px; max-width: 250px; }
+.filter-group label { display: block; font-size: 0.8em; font-weight: 600; color: #444; margin-bottom: 4px; }
+.filter-group select {
+    width: 100%; padding: 6px 8px; border: 1px solid #ccc; border-radius: 6px;
+    font-size: 0.85em; background: #fafafa; min-height: 90px;
+}
+.btn-row { display: flex; gap: 10px; align-items: flex-end; padding-top: 18px; }
+.btn {
+    padding: 8px 18px; border: none; border-radius: 6px; cursor: pointer;
+    font-size: 0.85em; font-weight: 600;
+}
+.btn-clear { background: #e0e0e0; color: #333; }
+.btn-clear:hover { background: #bdbdbd; }
+.charts-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+    padding: 20px 30px; max-width: 1400px; margin: 0 auto;
+}
+.chart-card {
+    background: #fff; border-radius: 10px; padding: 14px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+}
+@media (max-width: 900px) {
+    .charts-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+    <h1>📊 Painel de Inscrições — Edital Nº 001/2026</h1>
+    <p>Instituto Meninos do Pôr do Sol — Projeto 2026</p>
+</div>
+
+<div class="kpi-bar">
+    <div class="kpi"><div class="val" id="kpi-total">0</div><div class="lbl">Inscrições (linhas)</div></div>
+    <div class="kpi"><div class="val" id="kpi-modalidades">0</div><div class="lbl">Matrículas em Modalidades</div></div>
+    <div class="kpi"><div class="val" id="kpi-fem">0%</div><div class="lbl">Feminino</div></div>
+    <div class="kpi"><div class="val" id="kpi-masc">0%</div><div class="lbl">Masculino</div></div>
+</div>
+
+<div class="filters-section">
+    <h3>🔎 Filtros (Ctrl+Click para seleção múltipla, ou segure Shift)</h3>
+    <div class="filters-row">
+        <div class="filter-group">
+            <label>Vínculo</label>
+            <select id="f-vinculo" multiple></select>
+        </div>
+        <div class="filter-group">
+            <label>Modalidade</label>
+            <select id="f-modalidade" multiple></select>
+        </div>
+        <div class="filter-group">
+            <label>Turno</label>
+            <select id="f-turno" multiple></select>
+        </div>
+        <div class="filter-group">
+            <label>Faixa Etária</label>
+            <select id="f-faixa" multiple></select>
+        </div>
+        <div class="filter-group">
+            <label>Gênero</label>
+            <select id="f-genero" multiple></select>
+        </div>
+        <div class="filter-group">
+            <label>Município / Bairro</label>
+            <select id="f-municipio" multiple></select>
+        </div>
+        <div class="btn-row">
+            <button class="btn btn-clear" onclick="clearFilters()">Limpar Filtros</button>
+        </div>
+    </div>
+</div>
+
+<div class="charts-grid">
+    <div class="chart-card"><div id="chart-modalidade" style="height:420px;"></div></div>
+    <div class="chart-card"><div id="chart-vinculo" style="height:420px;"></div></div>
+    <div class="chart-card"><div id="chart-turno" style="height:420px;"></div></div>
+    <div class="chart-card"><div id="chart-faixa" style="height:420px;"></div></div>
+</div>
+
+<script>
+let ALL_DATA = [{"id": 0, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 0, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 1, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 2, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 3, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 4, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 4, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 5, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 6, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 7, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 8, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 8, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 9, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 10, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 11, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 11, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 12, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 13, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 14, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 14, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 15, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Ex-aluno(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 16, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 17, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 17, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 18, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 19, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 20, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 21, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 22, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 23, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 23, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 24, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 24, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 25, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Ex-aluno(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 26, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 26, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 27, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 28, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Ex-aluno(a)", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 28, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 29, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 29, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 29, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 30, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 31, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 32, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 33, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 33, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 34, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 35, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 35, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 36, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 37, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 38, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 39, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 39, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 40, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 41, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 42, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 43, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 44, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 44, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 44, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 45, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "18-25 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 45, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "18-25 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 46, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 47, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 48, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 49, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 50, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "18-25 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 51, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 52, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 53, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 54, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 55, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 55, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 55, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 56, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 57, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 58, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 59, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 60, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 61, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 61, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 62, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 63, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 64, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 65, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 66, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 67, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Ex-aluno(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 68, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 68, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 69, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "18-25 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 70, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 71, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Ex-aluno(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 72, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 73, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 74, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 75, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 76, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 77, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 78, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 79, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 80, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 81, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 82, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 83, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 84, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Ex-aluno(a)", "faixa_etaria": "13-17 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 85, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 86, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 87, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 88, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 88, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 89, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 90, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 91, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 92, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 92, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 93, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 94, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "13-17 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 94, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "13-17 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 95, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 96, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 97, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 98, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 99, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 100, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 101, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 102, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 103, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 104, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 105, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 106, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 107, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 108, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 109, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 110, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 111, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 112, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 113, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 114, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Sol Nascente"}, {"id": 115, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 116, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 117, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 118, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 119, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 120, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 121, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Sol Nascente"}, {"id": 122, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 123, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 123, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 124, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 124, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 125, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 126, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 127, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 128, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 129, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 130, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 131, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 132, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 132, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 133, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 133, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 134, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 135, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 135, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 136, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 137, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 138, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 139, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Outra Cidade / Bairro"}, {"id": 140, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 141, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 142, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Outra Cidade / Bairro"}, {"id": 143, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 144, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 145, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Sol Nascente"}, {"id": 145, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Sol Nascente"}, {"id": 146, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 147, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 148, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Sol Nascente"}, {"id": 149, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 150, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 150, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 151, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 152, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 153, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 154, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 154, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 155, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 156, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Sol Nascente (Vila Madureira)"}, {"id": 157, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Sol Nascente (Vila Madureira)"}, {"id": 158, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 159, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 159, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 160, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 161, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 162, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 163, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 164, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 165, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 166, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 167, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 168, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 169, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 170, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 170, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 171, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 171, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 172, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 173, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 174, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Sol Nascente (Vila Madureira)"}, {"id": 174, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Sol Nascente (Vila Madureira)"}, {"id": 175, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 175, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 176, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 177, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 178, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 178, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 179, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 180, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 181, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 181, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 182, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 183, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 184, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 185, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 186, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 187, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 187, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 188, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 189, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 190, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 191, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 192, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 193, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 194, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 195, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 196, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 197, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 198, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 198, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 199, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Outra Cidade / Bairro"}, {"id": 200, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 201, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 202, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 203, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 204, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 205, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 206, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 207, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Sol Nascente (Vila Madureira)"}, {"id": 208, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 209, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 210, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 211, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 211, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 212, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 213, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 213, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 214, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 215, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 216, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Sol Nascente"}, {"id": 217, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 218, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 219, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 220, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 221, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 222, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 223, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Sol Nascente"}, {"id": 223, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Sol Nascente"}, {"id": 224, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Sol Nascente (Vila Madureira)"}, {"id": 225, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 226, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 227, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 228, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 229, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Outra Cidade / Bairro"}, {"id": 230, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 231, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 232, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 233, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Samambaia"}, {"id": 233, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Samambaia"}, {"id": 234, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 235, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Ex-aluno(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 236, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 237, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Sol Nascente (Vila Madureira)"}, {"id": 238, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 239, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 240, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Samambaia"}, {"id": 241, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Samambaia"}, {"id": 242, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 242, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 242, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 243, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Sol Nascente"}, {"id": 244, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 245, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 246, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 247, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 248, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 249, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 250, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 251, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 252, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 253, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 254, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 255, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "13-17 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 255, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "13-17 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 256, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 256, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 257, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 257, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 258, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 258, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 259, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 260, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 261, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 261, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 261, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 261, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 262, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 263, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 264, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 265, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 265, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 266, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 267, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Sol Nascente (Vila Madureira)"}, {"id": 267, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Sol Nascente (Vila Madureira)"}, {"id": 268, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 268, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 269, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 270, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 271, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 272, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 273, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 274, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 275, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 276, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 277, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 278, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 278, "modalidade": "Judô", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 279, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Ex-aluno(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 280, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 281, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 282, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 283, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 284, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 285, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 286, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 287, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Masculino", "municipio": "P Sul"}, {"id": 288, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 289, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 290, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 291, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "18-25 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 292, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 293, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "13-17 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 294, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 294, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 295, "modalidade": "Dança (Balé)", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 296, "modalidade": "Jiu-Jitsu", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "13-17 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 297, "modalidade": "Futsal", "turno": "Vespertino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Sol Nascente"}, {"id": 298, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 299, "modalidade": "Futsal", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 299, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 300, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 301, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 302, "modalidade": "Jiu-Jitsu", "turno": "Vespertino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "Pôr do Sol"}, {"id": 303, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 304, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 305, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Matrícula Ativa", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 306, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "0-6 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 307, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 308, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "26-49 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 309, "modalidade": "Judô", "turno": "Matutino", "vinculo": "Matrícula Ativa", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 310, "modalidade": "Dança (Balé)", "turno": "Matutino", "vinculo": "Ex-aluno(a)", "faixa_etaria": "7-12 anos", "genero": "Feminino", "municipio": "Pôr do Sol"}, {"id": 311, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 312, "modalidade": "Ginástica Master / Funcional", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 313, "modalidade": "Ginástica Master / Funcional", "turno": "Noturno", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "50+ anos", "genero": "Feminino", "municipio": "P Sul"}, {"id": 314, "modalidade": "Jiu-Jitsu", "turno": "Matutino", "vinculo": "Novo(a) Candidato(a)", "faixa_etaria": "7-12 anos", "genero": "Masculino", "municipio": "P Sul"}];
+const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRy2_mqngh0JP2TGOaioY3So4N9WRYeVds_MrHgOKbRZY9qOyNDnyXJn2LhhG5Dc5ONmOzYzlsfki9p/pub?gid=305136546&single=true&output=csv';
+
+function normalizeText(value) {
+    return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value;
+}
+
+function normalizeVinculo(value) {
+    const text = normalizeText(value)?.toLowerCase() || '';
+    if (!text) return null;
+
+    if (/\bex[- ]aluno\b/.test(text) || text.includes('ex-aluno') || text.includes('ex aluno')) {
+        return 'Ex-aluno(a)';
+    }
+
+    if (text.includes('novo') && text.includes('candidato')) {
+        return 'Novo(a) Candidato(a)';
+    }
+
+    if (text.includes('matrícula') || text.includes('matricula')) {
+        return 'Matrícula Ativa';
+    }
+
+    return normalizeText(value);
+}
+
+function getAgeBucket(ageValue) {
+    const text = normalizeText(ageValue);
+    if (!text) return null;
+    const match = text.match(/(\d+)/);
+    if (!match) return null;
+    const age = Number(match[1]);
+    if (age <= 6) return '0-6 anos';
+    if (age <= 12) return '7-12 anos';
+    if (age <= 17) return '13-17 anos';
+    if (age <= 25) return '18-25 anos';
+    if (age <= 49) return '26-49 anos';
+    return '50+ anos';
+}
+
+function parseModalidadeTurno(value) {
+    if (typeof value !== 'string') return [];
+    return value.split(',').map(part => part.trim()).filter(Boolean).map(part => {
+        const match = part.match(/^(.*)\s-\s.*\(([^)]+)\)\s*$/);
+        if (match) {
+            return {
+                modalidade: normalizeText(match[1]),
+                turno: normalizeText(match[2])
+            };
+        }
+        return {
+            modalidade: normalizeText(part),
+            turno: null
+        };
+    });
+}
+
+async function loadDataset() {
+    if (typeof Papa === 'undefined') {
+        console.error('PapaParse não está disponível.');
+        return;
+    }
+
+    try {
+        const response = await fetch(CSV_URL);
+        if (!response.ok) throw new Error(`Falha ao carregar CSV: ${response.status}`);
+        const csvText = await response.text();
+        const result = Papa.parse(csvText, { header: true, skipEmptyLines: true });
+        if (result.errors && result.errors.length) {
+            console.warn('Aviso de parse CSV:', result.errors);
+        }
+        const parsedRows = [];
+        result.data.forEach((row, rowIndex) => {
+            const ageBucket = getAgeBucket(row['Idade']);
+            const vinculo = normalizeVinculo(row['Qual o vínculo do candidato à vaga, com o Instituto Meninos do Pôr do Sol?']);
+            const genero = normalizeText(row['Gênero']);
+            const municipio = normalizeText(row['Cidade / Bairro']);
+            const modalidades = parseModalidadeTurno(row['MODALIDADES / TURNO']);
+            modalidades.forEach(entry => {
+                parsedRows.push({
+                    id: rowIndex,
+                    modalidade: entry.modalidade,
+                    turno: entry.turno,
+                    vinculo,
+                    faixa_etaria: ageBucket,
+                    genero,
+                    municipio
+                });
+            });
+        });
+
+        if (parsedRows.length) {
+            ALL_DATA = parsedRows;
+            FILTERS.modalidades = getUniqueValues(ALL_DATA, 'modalidade');
+            FILTERS.turnos = getUniqueValues(ALL_DATA, 'turno', FILTERS.turnos);
+            FILTERS.faixas = getUniqueValues(ALL_DATA, 'faixa_etaria', FILTERS.faixas);
+            FILTERS.generos = getUniqueValues(ALL_DATA, 'genero', FILTERS.generos);
+            FILTERS.municipios = getUniqueValues(ALL_DATA, 'municipio');
+            FILTERS.vinculos = getUniqueValues(ALL_DATA, 'vinculo', FILTERS.vinculos);
+
+            populateFilter('f-vinculo', FILTERS.vinculos);
+            populateFilter('f-modalidade', FILTERS.modalidades);
+            populateFilter('f-turno', FILTERS.turnos);
+            populateFilter('f-faixa', FILTERS.faixas);
+            populateFilter('f-genero', FILTERS.generos);
+            populateFilter('f-municipio', FILTERS.municipios);
+            updateCharts();
+        }
+    } catch (error) {
+        console.error('Erro ao carregar dados do CSV:', error);
+    }
+}
+
+function getUniqueValues(data, key, customOrder) {
+    const values = Array.from(new Set(data.map(r => r[key]).filter(v => v != null)));
+    const sortedValues = values.sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    if (Array.isArray(customOrder) && customOrder.length) {
+        const ordered = customOrder.filter(v => sortedValues.includes(v));
+        const extras = sortedValues.filter(v => !ordered.includes(v));
+        return [...ordered, ...extras];
+    }
+    return sortedValues;
+}
+
+const FILTERS = {"vinculos": ["Ex-aluno(a)", "Matrícula Ativa", "Novo(a) Candidato(a)"], "modalidades": getUniqueValues(ALL_DATA, 'modalidade'), "turnos": ["Matutino", "Noturno", "Vespertino"], "faixas": ["0-6 anos", "7-12 anos", "13-17 anos", "18-25 anos", "26-49 anos", "50+ anos"], "generos": ["Feminino", "Masculino"], "municipios": ["Outra Cidade / Bairro", "P Sul", "Pôr do Sol", "Samambaia", "Sol Nascente", "Sol Nascente (Vila Madureira)"]};
+
+const VINCULO_DESCRIPTIONS = {
+    'Matrícula Ativa': 'Com matrícula ativa e frequentando aulas no Instituto',
+    'Novo(a) Candidato(a)': 'Novo(a) candidato(a) que não possui vínculo anterior com o Instituto',
+    'Ex-aluno(a)': 'Ex-aluno(a) que já participou anteriormente de projetos, mas não está atualmente matriculado(a)'
+};
+
+function getFilterLabel(id, value) {
+    if (id === 'f-vinculo' && VINCULO_DESCRIPTIONS[value]) {
+        return `${value} - ${VINCULO_DESCRIPTIONS[value]}`;
+    }
+    return value;
+}
+
+const COLORS = {
+    main: ['#1a237e','#ff6f00','#00897b','#c62828','#6a1b9a','#00695c','#ef6c00','#283593'],
+    turno: {'Matutino':'#ffb300','Vespertino':'#ff6f00','Noturno':'#1a237e'},
+    faixa_order: ["0-6 anos", "7-12 anos", "13-17 anos", "18-25 anos", "26-49 anos", "50+ anos"]
+};
+
+function populateFilter(id, values) {
+    const sel = document.getElementById(id);
+    sel.innerHTML = '';
+    values.forEach(v => {
+        const o = document.createElement('option');
+        o.value = v; o.text = getFilterLabel(id, v);
+        sel.appendChild(o);
+    });
+}
+
+function getSelected(id) {
+    const sel = document.getElementById(id);
+    return Array.from(sel.selectedOptions).map(o => o.value);
+}
+
+function clearFilters() {
+    ['f-vinculo','f-modalidade','f-turno','f-faixa','f-genero','f-municipio'].forEach(id => {
+        const sel = document.getElementById(id);
+        Array.from(sel.options).forEach(o => o.selected = false);
+    });
+    updateCharts();
+}
+
+function setupFilterEvents() {
+    ['f-vinculo','f-modalidade','f-turno','f-faixa','f-genero','f-municipio'].forEach(id => {
+        document.getElementById(id).addEventListener('change', updateCharts);
+    });
+}
+
+function filterData() {
+    const fVinculo = getSelected('f-vinculo');
+    const fModalidade = getSelected('f-modalidade');
+    const fTurno = getSelected('f-turno');
+    const fFaixa = getSelected('f-faixa');
+    const fGenero = getSelected('f-genero');
+    const fMunicipio = getSelected('f-municipio');
+    
+    return ALL_DATA.filter(r => {
+        if (fVinculo.length && !fVinculo.includes(r.vinculo)) return false;
+        if (fModalidade.length && !fModalidade.includes(r.modalidade)) return false;
+        if (fTurno.length && !fTurno.includes(r.turno)) return false;
+        if (fFaixa.length && !fFaixa.includes(r.faixa_etaria)) return false;
+        if (fGenero.length && !fGenero.includes(r.genero)) return false;
+        if (fMunicipio.length && !fMunicipio.includes(r.municipio)) return false;
+        return true;
+    });
+}
+
+function countBy(data, key) {
+    const counts = {};
+    data.forEach(r => {
+        const v = r[key];
+        counts[v] = (counts[v] || 0) + 1;
+    });
+    return counts;
+}
+
+function updateCharts() {
+    const data = filterData();
+    const uniqueIds = new Set(data.map(r => r.id));
+    
+    // KPIs
+    document.getElementById('kpi-total').textContent = uniqueIds.size;
+    document.getElementById('kpi-modalidades').textContent = data.length;
+    const gCounts = countBy(data.filter((r,i,a) => {
+        // unique by id for gender
+        return a.findIndex(x => x.id === r.id) === i;
+    }), 'genero');
+    const totalG = Object.values(gCounts).reduce((a,b)=>a+b, 0) || 1;
+    document.getElementById('kpi-fem').textContent = Math.round((gCounts['Feminino']||0)/totalG*100) + '%';
+    document.getElementById('kpi-masc').textContent = Math.round((gCounts['Masculino']||0)/totalG*100) + '%';
+
+    // 1. Modalidade horizontal bar
+    const modCounts = countBy(data, 'modalidade');
+    const modSorted = Object.entries(modCounts).sort((a,b) => a[1]-b[1]);
+    Plotly.react('chart-modalidade', [{
+        type: 'bar', orientation: 'h',
+        y: modSorted.map(e=>e[0]), x: modSorted.map(e=>e[1]),
+        marker: { color: COLORS.main[0], cornerradius: 4 },
+        text: modSorted.map(e=>e[1]), textposition: 'outside',
+        hovertemplate: '%{y}: %{x} inscrições<extra></extra>'
+    }], {
+        title: { text: 'Inscrições por Modalidade', font: { size: 15 } },
+        margin: { l: 220, r: 50, t: 45, b: 30 },
+        xaxis: { title: 'Quantidade' },
+        yaxis: { automargin: true },
+        plot_bgcolor: '#fafafa', paper_bgcolor: '#fff'
+    }, { responsive: true });
+
+    // 2. Vínculo - pie
+    const vinCounts = countBy(data.filter((r,i,a) => a.findIndex(x => x.id === r.id) === i), 'vinculo');
+    const vinLabels = Object.keys(vinCounts);
+    const vinValues = Object.values(vinCounts);
+    Plotly.react('chart-vinculo', [{
+        type: 'pie', labels: vinLabels, values: vinValues,
+        marker: { colors: ['#1a237e','#ff6f00','#00897b'] },
+        textinfo: 'label+value+percent',
+        textfont: { size: 12 },
+        hovertemplate: '%{label}: %{value} (%{percent})<extra></extra>',
+        hole: 0.35
+    }], {
+        title: { text: 'Inscrições por Vínculo', font: { size: 15 } },
+        margin: { l: 20, r: 20, t: 45, b: 20 },
+        showlegend: true,
+        legend: { font: { size: 10 }, orientation: 'h', y: -0.1 },
+        plot_bgcolor: '#fafafa', paper_bgcolor: '#fff'
+    }, { responsive: true });
+
+    // 3. Turno bar
+    const turnoCounts = countBy(data, 'turno');
+    const turnoOrder = ['Matutino','Vespertino','Noturno'];
+    const turnoLabels = turnoOrder.filter(t => t in turnoCounts);
+    const turnoVals = turnoLabels.map(t => turnoCounts[t]);
+    const turnoColors = turnoLabels.map(t => COLORS.turno[t] || '#999');
+    Plotly.react('chart-turno', [{
+        type: 'bar',
+        x: turnoLabels, y: turnoVals,
+        marker: { color: turnoColors, cornerradius: 4 },
+        text: turnoVals, textposition: 'outside',
+        hovertemplate: '%{x}: %{y} inscrições<extra></extra>'
+    }], {
+        title: { text: 'Distribuição por Turno', font: { size: 15 } },
+        margin: { l: 50, r: 30, t: 45, b: 40 },
+        yaxis: { title: 'Quantidade' },
+        plot_bgcolor: '#fafafa', paper_bgcolor: '#fff'
+    }, { responsive: true });
+
+    // 4. Faixa Etária bar
+    const faixaCounts = countBy(data.filter((r,i,a) => a.findIndex(x => x.id === r.id) === i), 'faixa_etaria');
+    const faixaLabels = COLORS.faixa_order.filter(f => f in faixaCounts);
+    const faixaVals = faixaLabels.map(f => faixaCounts[f]);
+    Plotly.react('chart-faixa', [{
+        type: 'bar',
+        x: faixaLabels, y: faixaVals,
+        marker: { color: '#00897b', cornerradius: 4 },
+        text: faixaVals, textposition: 'outside',
+        hovertemplate: '%{x}: %{y} inscrições<extra></extra>'
+    }], {
+        title: { text: 'Distribuição por Faixa Etária', font: { size: 15 } },
+        margin: { l: 50, r: 30, t: 45, b: 50 },
+        yaxis: { title: 'Quantidade' },
+        xaxis: { tickangle: -20 },
+        plot_bgcolor: '#fafafa', paper_bgcolor: '#fff'
+    }, { responsive: true });
+}
+
+// Init
+populateFilter('f-vinculo', FILTERS.vinculos);
+populateFilter('f-modalidade', FILTERS.modalidades);
+populateFilter('f-turno', FILTERS.turnos);
+populateFilter('f-faixa', FILTERS.faixas);
+populateFilter('f-genero', FILTERS.generos);
+populateFilter('f-municipio', FILTERS.municipios);
+
+setupFilterEvents();
+loadDataset();
+</script>
+</body>
+</html>
